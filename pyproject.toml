@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "detect-data-api"
+version = "0.1.0"
+description = "GC-MS 检测数据解析 API：原始数据读取 -> 统一中间模型 -> 寻峰积分 -> 结果组装 -> FastAPI"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# 第 2 阶段：读取 ANDI/AIA CDF 文件
+cdf = ["scipy>=1.11"]
+# 第 5 阶段：API 服务
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+# 开发与测试
+dev = ["pytest>=8", "ruff", "mypy"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"

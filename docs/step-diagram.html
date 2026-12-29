@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GC-MS 检测数据解析 API · 步骤图</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #eef2f7;
+  }
+  body {
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif;
+  }
+  .sheet {
+    width: 100%;
+    max-width: 1080px;
+    background: #ffffff;
+    border-radius: 18px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.10);
+    padding: 8px;
+    box-sizing: border-box;
+  }
+  svg { display: block; width: 100%; height: auto; }
+
+  /* 标题 */
+  .t-title  { font-size: 26px; font-weight: 700; fill: #0f172a; }
+  .t-sub    { font-size: 14px; font-weight: 400; fill: #64748b; }
+
+  /* 阶段底色与阶段标签 */
+  .band1 { fill: #eff6ff; }
+  .band2 { fill: #f0fdfa; }
+  .band3 { fill: #f5f3ff; }
+  .pill1 { fill: #2563eb; }
+  .pill2 { fill: #0d9488; }
+  .pill3 { fill: #7c3aed; }
+  .pill-t { font-size: 13.5px; font-weight: 700; fill: #ffffff; }
+
+  /* 步骤卡片 */
+  .card  { fill: #ffffff; stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.08)); }
+  .c1    { stroke: #93c5fd; }
+  .c2    { stroke: #5eead4; }
+  .c3    { stroke: #c4b5fd; }
+  .num1  { fill: #2563eb; }
+  .num2  { fill: #0d9488; }
+  .num3  { fill: #7c3aed; }
+  .num-t { font-size: 16px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+  .ct    { font-size: 16.5px; font-weight: 700; fill: #0f172a; }
+  .cd    { font-size: 13px; font-weight: 400; fill: #475569; }
+
+  /* 输入 / 输出胶囊 */
+  .io-pill { fill: #0f172a; }
+  .io-t    { font-size: 14px; font-weight: 600; fill: #ffffff; text-anchor: middle; }
+
+  /* 箭头 */
+  .arrow { stroke: #64748b; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+
+  /* 说明面板 */
+  .note-box  { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1.2; }
+  .note-h    { font-size: 15px; font-weight: 700; fill: #0f172a; }
+  .note-t    { font-size: 13.5px; font-weight: 400; fill: #334155; }
+  .note-dot  { fill: #64748b; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<svg viewBox="0 0 1080 1410" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GC-MS 检测数据解析 API 步骤图">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <!-- ======== 标题 ======== -->
+  <text class="t-title" x="540" y="50" text-anchor="middle">GC-MS 检测数据解析 API · 步骤图</text>
+  <text class="t-sub"   x="540" y="78" text-anchor="middle">从气相质谱原始文件到结构化 JSON —— 草案 v0.1（数据待补）</text>
+
+  <!-- ======== 输入 ======== -->
+  <rect class="io-pill" x="300" y="102" width="480" height="36" rx="18"/>
+  <text class="io-t" x="540" y="125">输入：GC-MS 原始数据文件（格式以实测数据为准）</text>
+  <line class="arrow" x1="540" y1="140" x2="540" y2="210"/>
+
+  <!-- ======== 阶段 1：接入层 ======== -->
+  <rect class="band1" x="40" y="156" width="1000" height="252" rx="18"/>
+  <rect class="pill1" x="60" y="170" width="150" height="28" rx="14"/>
+  <text class="pill-t" x="76" y="189">① 接入层 · API</text>
+
+  <g>
+    <rect class="card c1" x="200" y="212" width="680" height="72" rx="12"/>
+    <circle class="num1" cx="240" cy="248" r="19"/>
+    <text class="num-t" x="240" y="254">1</text>
+    <text class="ct" x="276" y="243">数据接入</text>
+    <text class="cd" x="276" y="267">提供 REST 接口，接收上传的 GC-MS 数据文件并暂存到工作目录</text>
+  </g>
+  <line class="arrow" x1="540" y1="284" x2="540" y2="312"/>
+
+  <g>
+    <rect class="card c1" x="200" y="314" width="680" height="72" rx="12"/>
+    <circle class="num1" cx="240" cy="350" r="19"/>
+    <text class="num-t" x="240" y="356">2</text>
+    <text class="ct" x="276" y="345">格式识别与路由</text>
+    <text class="cd" x="276" y="369">按后缀 / 文件结构判断厂商格式，分发给对应的解析适配器</text>
+  </g>
+  <line class="arrow" x1="540" y1="386" x2="540" y2="488"/>
+
+  <!-- ======== 阶段 2：解析层 ======== -->
+  <rect class="band2" x="40" y="434" width="1000" height="354" rx="18"/>
+  <rect class="pill2" x="60" y="448" width="150" height="28" rx="14"/>
+  <text class="pill-t" x="76" y="467">② 解析层 · 核心</text>
+
+  <g>
+    <rect class="card c2" x="200" y="490" width="680" height="72" rx="12"/>
+    <circle class="num2" cx="240" cy="526" r="19"/>
+    <text class="num-t" x="240" y="532">3</text>
+    <text class="ct" x="276" y="521">原始数据读取</text>
+    <text class="cd" x="276" y="545">提取样品元数据、色谱图（TIC / EIC）与质谱扫描（m/z → 强度）</text>
+  </g>
+  <line class="arrow" x1="540" y1="562" x2="540" y2="590"/>
+
+  <g>
+    <rect class="card c2" x="200" y="592" width="680" height="72" rx="12"/>
+    <circle class="num2" cx="240" cy="628" r="19"/>
+    <text class="num-t" x="240" y="634">4</text>
+    <text class="ct" x="276" y="623">统一中间模型</text>
+    <text class="cd" x="276" y="647">屏蔽厂商差异，归一化为 Sample / Chromatogram / Scan 标准结构</text>
+  </g>
+  <line class="arrow" x1="540" y1="664" x2="540" y2="692"/>
+
+  <g>
+    <rect class="card c2" x="200" y="694" width="680" height="72" rx="12"/>
+    <circle class="num2" cx="240" cy="730" r="19"/>
+    <text class="num-t" x="240" y="736">5</text>
+    <text class="ct" x="276" y="725">信号处理与寻峰</text>
+    <text class="cd" x="276" y="749">基线校正 → 平滑 → 寻峰 → 积分（保留时间、峰面积、峰高、信噪比）</text>
+  </g>
+  <line class="arrow" x1="540" y1="766" x2="540" y2="868"/>
+
+  <!-- ======== 阶段 3：输出层 ======== -->
+  <rect class="band3" x="40" y="814" width="1000" height="252" rx="18"/>
+  <rect class="pill3" x="60" y="828" width="150" height="28" rx="14"/>
+  <text class="pill-t" x="76" y="847">③ 输出层 · 响应</text>
+
+  <g>
+    <rect class="card c3" x="200" y="870" width="680" height="72" rx="12"/>
+    <circle class="num3" cx="240" cy="906" r="19"/>
+    <text class="num-t" x="240" y="912">6</text>
+    <text class="ct" x="276" y="901">结果组装与校验</text>
+    <text class="cd" x="276" y="925">生成峰表 JSON，校验字段完整性，记录解析日志与异常信息</text>
+  </g>
+  <line class="arrow" x1="540" y1="942" x2="540" y2="970"/>
+
+  <g>
+    <rect class="card c3" x="200" y="972" width="680" height="72" rx="12"/>
+    <circle class="num3" cx="240" cy="1008" r="19"/>
+    <text class="num-t" x="240" y="1014">7</text>
+    <text class="ct" x="276" y="1003">API 响应</text>
+    <text class="cd" x="276" y="1027">返回结构化 JSON；统一错误码（格式不支持、文件损坏、解析失败）</text>
+  </g>
+  <line class="arrow" x1="540" y1="1044" x2="540" y2="1088"/>
+
+  <!-- ======== 输出 ======== -->
+  <rect class="io-pill" x="300" y="1090" width="480" height="36" rx="18"/>
+  <text class="io-t" x="540" y="1113">输出：结构化 JSON（元数据 + 色谱数据 + 峰表）</text>
+
+  <!-- ======== 说明面板 ======== -->
+  <rect class="note-box" x="40" y="1150" width="1000" height="224" rx="14"/>
+  <text class="note-h" x="64" y="1184">说明与待确认事项</text>
+
+  <circle class="note-dot" cx="70" cy="1211.5" r="3"/>
+  <text class="note-t" x="84" y="1216">数据待补：拿到实测 GC-MS 文件后，先确认厂商与格式（如 Agilent .D、Shimadzu .qgd、Thermo .raw、.cdf / .mzML、导出 .csv / .xlsx）。</text>
+
+  <circle class="note-dot" cx="70" cy="1243.5" r="3"/>
+  <text class="note-t" x="84" y="1248">适配器模式：解析层按格式插件化，新增仪器格式只需增加对应适配器，不改动 API 层与统一中间模型。</text>
+
+  <circle class="note-dot" cx="70" cy="1275.5" r="3"/>
+  <text class="note-t" x="84" y="1280">首版目标：上传 1 个数据文件 → 返回 1 份 JSON（样品元数据、TIC 数据点、质谱扫描、检出峰列表）。</text>
+
+  <circle class="note-dot" cx="70" cy="1307.5" r="3"/>
+  <text class="note-t" x="84" y="1312">建议开发顺序：原始数据读取 → 统一中间模型 → 寻峰积分 → 结果组装 → 封装 API，用实测样例逐步对拍验证。</text>
+
+  <circle class="note-dot" cx="70" cy="1339.5" r="3"/>
+  <text class="note-t" x="84" y="1344">后续可选：NIST 谱库检索匹配、标准曲线定量、批量 / 异步任务、解析结果可视化。</text>
+</svg>
+</div>
+</body>
+</html>
