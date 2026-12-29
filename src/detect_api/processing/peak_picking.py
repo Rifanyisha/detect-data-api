@@ -22,8 +22,9 @@ from scipy.signal import find_peaks, peak_prominences, savgol_filter
 from detect_api.models import Peak, PeakTable, SignalData
 from detect_api.processing.config import PeakPickingConfig
 
-# 写入 PeakTable.method 的方法标识；后续算法若有变化时递增版本号
+# 写入 PeakTable.method 的方法标识与算法版本号（写入 AnalysisResult.algorithm）
 METHOD_NAME = "savgol_find_peaks_v1"
+METHOD_VERSION = "1.0.0"
 
 
 def _effective_sg_window(n_points: int, cfg: PeakPickingConfig) -> int:

@@ -6,6 +6,6 @@
 """
 
 from detect_api.processing.config import PeakPickingConfig
-from detect_api.processing.peak_picking import pick_peaks
+from detect_api.processing.peak_picking import METHOD_NAME, METHOD_VERSION, pick_peaks
 
-__all__ = ["PeakPickingConfig", "pick_peaks"]
+__all__ = ["METHOD_NAME", "METHOD_VERSION", "PeakPickingConfig", "pick_peaks"]

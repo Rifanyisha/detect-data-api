@@ -7,7 +7,7 @@ GC-MS 检测数据解析 API。开发顺序：
 | 1 | 原始数据读取接口 + 统一中间模型 | `readers/`（base, registry）、`models/` | ✅ 已完成接口与模型 |
 | 2 | ANDI/AIA CDF 读取器实现 | `readers/cdf_aia.py` | 待做 |
 | 3 | 信号处理与寻峰积分 | `processing/` | ✅ 已完成（SG 平滑 + find_peaks + 梯形积分） |
-| 4 | 结果组装与校验 | `assembly/` | 待做 |
+| 4 | 结果组装与校验 | `assembly/` | ✅ 已完成（AnalysisResult + assemble_result） |
 | 5 | FastAPI 封装 | `api/` | 待做 |
 
 ## 目录结构
@@ -41,7 +41,9 @@ detect-data-api/
 │   ├── processing/               第 3 阶段：寻峰积分
 │   │   ├── config.py             PeakPickingConfig（平滑/阈值/间距/显著度/积分参数）
 │   │   └── peak_picking.py       pick_peaks：SignalData -> PeakTable
-│   ├── assembly/                 （第 4 阶段）结果组装与校验
+│   ├── assembly/                 第 4 阶段：结果组装与校验
+│   │   ├── result.py             AnalysisResult / SourceFileSummary / AlgorithmInfo / ResultSummary
+│   │   └── assemble.py           assemble_result / summarize_source_file
 │   ├── api/                      （第 5 阶段）FastAPI 路由、上传、任务、错误码
 │   └── db/                       （后续）MySQL 持久化
 └── tests/
@@ -96,6 +98,23 @@ table = pick_peaks(signal_data, cfg, signal_name="TIC")   # signal_data: SignalD
 每个峰在“与相邻峰顶的中点”范围内取平滑曲线最低点为左/右基线点 → 连接左右基线点成直线基线 →
 对 `信号 - 基线` 在 [左基线点, 右基线点] 上用 `np.trapezoid` 积分得峰面积；峰顶处基线校正后的高度为峰高。
 结果 `PeakTable.method = "savgol_find_peaks_v1"`，`parameters` 保存参数快照。平直信号与浮点级伪峰会被自动剔除。
+
+## 结果组装（第 4 阶段）
+
+```python
+from detect_api.assembly import assemble_result
+
+result = assemble_result(
+    signal,                  # SignalData：被分析的信号
+    table,                   # PeakTable（pick_peaks 返回值）或 list[Peak]
+    source="raw datas/MTBLS866/20150914-SN02.CDF",  # 路径现场算大小+SHA-256；也可传 RunMetadata / SourceFileSummary
+    # 传入 PeakTable 时 algorithm_name / parameters / signal_name 默认沿用其 method / parameters / chromatogram
+)
+result.model_dump_json()     # 可直接作为 FastAPI 响应
+```
+
+`AnalysisResult` 字段：`schema_version`、`generated_at`、`source`（原始文件摘要：file_name / file_format / file_size_bytes / sha256 / acquired_at / sample_name / method_name）、`signal_name`、`algorithm`（name / version / parameters 快照）、`signal`（SignalData）、`peaks`（按 apex 升序、peak_id 连续 0..n-1）、`summary`（自动计算的 peak_count / total_area / max_height）。
+模型自动校验：peak_id 连续、apex 升序、峰积分区间不超出信号 x 轴范围。
 
 ## 快速开始
 
