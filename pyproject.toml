@@ -9,12 +9,11 @@ description = "GC-MS 检测数据解析 API：原始数据读取 -> 统一中间
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7",
-    "numpy>=1.26",
+    "numpy>=2.0",        # 使用 np.trapezoid
+    "scipy>=1.11",       # 第 2 阶段读 CDF + 第 3 阶段 savgol_filter / find_peaks
 ]
 
 [project.optional-dependencies]
-# 第 2 阶段：读取 ANDI/AIA CDF 文件
-cdf = ["scipy>=1.11"]
 # 第 5 阶段：API 服务
 api = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
 # 开发与测试

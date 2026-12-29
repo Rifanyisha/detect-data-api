@@ -6,7 +6,7 @@ GC-MS 检测数据解析 API。开发顺序：
 |---|---|---|---|
 | 1 | 原始数据读取接口 + 统一中间模型 | `readers/`（base, registry）、`models/` | ✅ 已完成接口与模型 |
 | 2 | ANDI/AIA CDF 读取器实现 | `readers/cdf_aia.py` | 待做 |
-| 3 | 信号处理与寻峰积分 | `processing/` | 待做 |
+| 3 | 信号处理与寻峰积分 | `processing/` | ✅ 已完成（SG 平滑 + find_peaks + 梯形积分） |
 | 4 | 结果组装与校验 | `assembly/` | 待做 |
 | 5 | FastAPI 封装 | `api/` | 待做 |
 
@@ -38,7 +38,9 @@ detect-data-api/
 │   │   ├── base.py               RawDataReader 抽象基类
 │   │   ├── registry.py           register_reader / resolve_reader 格式路由
 │   │   └── cdf_aia.py            （第 2 阶段）CdfAiaReader
-│   ├── processing/               （第 3 阶段）基线校正 / 平滑 / 寻峰 / 积分 / 信噪比
+│   ├── processing/               第 3 阶段：寻峰积分
+│   │   ├── config.py             PeakPickingConfig（平滑/阈值/间距/显著度/积分参数）
+│   │   └── peak_picking.py       pick_peaks：SignalData -> PeakTable
 │   ├── assembly/                 （第 4 阶段）结果组装与校验
 │   ├── api/                      （第 5 阶段）FastAPI 路由、上传、任务、错误码
 │   └── db/                       （后续）MySQL 持久化
@@ -72,6 +74,28 @@ detect-data-api/
 | `metadata.raw_attributes` | 全部全局属性（无损保留） | 24 项 |
 
 不进入中间模型的 AIA 字段（均为 SN02 实测不可用）：`mass_range_min`（恒为 0）、`mass_range_max`（仅在部分扫描有效）、`time_range_min/max`（恒为 -9999）、`time_values`（全为填充值 ~9.97e36）、`resolution`/`scan_duration`/`inter_scan_time`/`a_d_sampling_rate`（恒为 -9999）。
+
+## 寻峰积分（第 3 阶段）
+
+```python
+from detect_api.processing import PeakPickingConfig, pick_peaks
+
+cfg = PeakPickingConfig(
+    sg_window_length=11,      # Savitzky-Golay 窗口（奇数点数）
+    sg_polyorder=3,           # 多项式阶数
+    min_height=1e5,           # 峰高阈值（y 单位），None 不限制
+    min_prominence=2e5,       # 显著度阈值（y 单位），None 不限制
+    min_distance_x=0.3,       # 相邻峰顶最小间距（x 轴单位，如秒），None 不限制
+    integration_signal="smoothed",  # 或 "raw"：用平滑后/原始信号算峰高与面积
+    clip_below_baseline=True,
+)
+table = pick_peaks(signal_data, cfg, signal_name="TIC")   # signal_data: SignalData
+```
+
+流程：Savitzky-Golay 平滑 → `scipy.signal.find_peaks(height, prominence, distance)` 寻峰 →
+每个峰在“与相邻峰顶的中点”范围内取平滑曲线最低点为左/右基线点 → 连接左右基线点成直线基线 →
+对 `信号 - 基线` 在 [左基线点, 右基线点] 上用 `np.trapezoid` 积分得峰面积；峰顶处基线校正后的高度为峰高。
+结果 `PeakTable.method = "savgol_find_peaks_v1"`，`parameters` 保存参数快照。平直信号与浮点级伪峰会被自动剔除。
 
 ## 快速开始
 

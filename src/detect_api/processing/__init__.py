@@ -1,4 +1,11 @@
-"""第 3 阶段：信号处理与寻峰积分（基线校正、平滑、寻峰、积分、信噪比）。
+"""第 3 阶段：信号处理与寻峰积分。
 
-输入 ParsedSample（读 scans / signals），输出 PeakTable 并写回 ParsedSample.peaks。
+- config.PeakPickingConfig：寻峰 / 积分参数配置
+- peak_picking.pick_peaks：SignalData -> PeakTable
+  （Savitzky-Golay 平滑 -> find_peaks 寻峰 -> 确定左右基线点 -> 梯形法则积分）
 """
+
+from detect_api.processing.config import PeakPickingConfig
+from detect_api.processing.peak_picking import pick_peaks
+
+__all__ = ["PeakPickingConfig", "pick_peaks"]

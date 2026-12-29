@@ -43,7 +43,7 @@ class PeakTable(DetectModel):
 
     chromatogram: str = Field("TIC", description="被寻峰的信号/色谱图名称")
     method: str | None = Field(None, description="寻峰/积分方法标识，如 'tic_baseline_v1'")
-    parameters: dict[str, float | int | str | bool] = Field(
+    parameters: dict[str, float | int | str | bool | None] = Field(
         default_factory=dict, description="方法参数快照（如平滑窗口、峰阈值），便于结果复现"
     )
     peaks: list[Peak] = Field(default_factory=list)
