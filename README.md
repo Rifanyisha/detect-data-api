@@ -31,6 +31,7 @@ detect-data-api/
 │   │   ├── chromatogram.py       Chromatogram（TIC / EIC）
 │   │   ├── scans.py              ScanTable（每次扫描的摘要，列式数组）
 │   │   ├── signals.py            SignalTable（点级 m/z 与强度，列式数组）
+│   │   ├── signal.py             SignalData / SignalMetadata（通用一维信号：x/y + 采样率/单位/检测器）
 │   │   ├── peaks.py              Peak / PeakTable（第 3 阶段填充）
 │   │   └── sample.py             ParsedSample（顶层对象）
 │   ├── readers/                  原始数据读取（第 1、2 阶段）
@@ -54,6 +55,7 @@ detect-data-api/
 - 第 i 个扫描的谱图 = `signals.mass_values[point_start[i] : point_start[i] + point_count[i]]`，可直接用 `ParsedSample.get_spectrum(i)`。
 - 一致性由模型校验保证：数组等长、保留时间单调、`point_count` 之和等于数据点数、`metadata.scan_count/point_count` 与表一致。
 - 模型 `extra="forbid"`，字段变更会直接暴露，避免静默丢数据。
+- `SignalData`（`models/signal.py`）：通用一维信号 = `metadata`（`sampling_rate_hz` / `x_unit` / `y_unit` / `detector_type`）+ `x_values` / `y_values`（numpy 数组或 list 均可输入）。`Peak` 的 `start` / `end` / `apex` 与对应 `SignalData` 的 x 轴同单位，另含 `height` 峰高、`area` 积分面积，以及可选的 `snr` / `mz` / `label`。两者在 FastAPI 响应中可直接返回，数组自动序列化为 JSON 数组。
 
 ## 以 20150914-SN02.CDF 为基准的字段来源
 

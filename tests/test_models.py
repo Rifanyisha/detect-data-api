@@ -18,6 +18,8 @@ from detect_api.models import (
     Polarity,
     RunMetadata,
     ScanTable,
+    SignalData,
+    SignalMetadata,
     SignalTable,
 )
 
@@ -154,12 +156,72 @@ def test_chromatogram_axes_must_match():
 
 
 def test_peak_window_contains_apex():
-    peak = Peak(peak_id=0, retention_time_s=380.0, start_time_s=379.0, end_time_s=381.0, height=10.0, area=20.0)
+    peak = Peak(peak_id=0, start=379.0, end=381.0, apex=380.0, height=10.0, area=20.0)
     assert peak.area == 20.0
+    assert peak.width == pytest.approx(2.0)
     with pytest.raises(ValidationError):
-        Peak(peak_id=0, retention_time_s=382.0, start_time_s=379.0, end_time_s=381.0, height=10.0, area=20.0)
+        Peak(peak_id=0, start=379.0, end=381.0, apex=382.0, height=10.0, area=20.0)
     with pytest.raises(ValidationError):
-        Peak(peak_id=0, retention_time_s=380.0, height=-1.0, area=20.0)
+        Peak(peak_id=0, start=382.0, end=381.0, apex=381.5, height=10.0, area=20.0)
+    with pytest.raises(ValidationError):
+        Peak(peak_id=0, start=379.0, end=381.0, apex=380.0, height=-1.0, area=20.0)
+
+
+def make_signal() -> SignalData:
+    return SignalData(
+        metadata=SignalMetadata(
+            sampling_rate_hz=2.667, x_unit="s", y_unit="a.u.", detector_type="Electron Multiplier"
+        ),
+        x_values=np.array([377.201, 377.576, 377.952, 378.328]),
+        y_values=[468744.0, 538614.0, 525287.0, 700000.0],
+    )
+
+
+def test_signal_data_accepts_numpy_array_or_list():
+    sig = make_signal()
+    assert isinstance(sig.x_values, np.ndarray)
+    assert isinstance(sig.y_values, np.ndarray)
+    assert sig.x_values.dtype == np.float64 and sig.y_values.dtype == np.float64
+    assert sig.sample_count == 4
+    assert sig.metadata.sampling_rate_hz == 2.667
+    assert sig.metadata.detector_type == "Electron Multiplier"
+
+
+def test_signal_data_rejects_bad_series():
+    meta = SignalMetadata(x_unit="s", y_unit="a.u.")
+    with pytest.raises(ValidationError):
+        SignalData(metadata=meta, x_values=[1.0, 2.0], y_values=[1.0])
+    with pytest.raises(ValidationError):
+        SignalData(metadata=meta, x_values=[], y_values=[])
+    with pytest.raises(ValidationError):
+        SignalData(metadata=meta, x_values=[1.0, 2.0], y_values=[1.0, float("nan")])
+    with pytest.raises(ValidationError):
+        SignalMetadata(sampling_rate_hz=0, x_unit="s", y_unit="a.u.")
+    with pytest.raises(ValidationError):
+        SignalMetadata(x_unit="", y_unit="a.u.")
+
+
+def test_signal_data_serializes_to_json():
+    data = json.loads(make_signal().to_json())
+    assert data == {
+        "metadata": {
+            "sampling_rate_hz": 2.667,
+            "x_unit": "s",
+            "y_unit": "a.u.",
+            "detector_type": "Electron Multiplier",
+        },
+        "x_values": [377.201, 377.576, 377.952, 378.328],
+        "y_values": [468744.0, 538614.0, 525287.0, 700000.0],
+    }
+    assert json.loads(make_signal().model_dump_json()) == data
+
+
+def test_signal_model_json_schema_for_fastapi_response():
+    # FastAPI 响应模型使用 serialization 模式的 JSON Schema
+    schema = SignalData.model_json_schema(mode="serialization")
+    assert schema["properties"]["x_values"]["type"] == "array"
+    assert schema["properties"]["x_values"]["items"]["type"] == "number"
+    assert schema["properties"]["metadata"]["$ref"].endswith("SignalMetadata")
 
 
 def test_model_dump_json_serializes_arrays_as_lists():

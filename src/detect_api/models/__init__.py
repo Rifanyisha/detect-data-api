@@ -11,6 +11,7 @@ from detect_api.models.metadata import AcquisitionInfo, InstrumentInfo, RunMetad
 from detect_api.models.peaks import Peak, PeakTable
 from detect_api.models.sample import ParsedSample
 from detect_api.models.scans import ScanTable
+from detect_api.models.signal import SignalData, SignalMetadata
 from detect_api.models.signals import SignalTable
 
 __all__ = [
@@ -29,5 +30,7 @@ __all__ = [
     "Polarity",
     "RunMetadata",
     "ScanTable",
+    "SignalData",
+    "SignalMetadata",
     "SignalTable",
 ]
