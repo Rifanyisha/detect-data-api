@@ -5,7 +5,7 @@ GC-MS 检测数据解析 API。开发顺序：
 | 阶段 | 内容 | 对应包 | 状态 |
 |---|---|---|---|
 | 1 | 原始数据读取接口 + 统一中间模型 | `readers/`（base, registry）、`models/` | ✅ 已完成接口与模型 |
-| 2 | ANDI/AIA CDF 读取器实现 | `readers/cdf_aia.py` | 待做 |
+| 2 | ANDI/AIA CDF 读取器实现 | `readers/cdf_aia.py` | ✅ 已完成（CdfAiaReader，SN06/08/11 实测通过） |
 | 3 | 信号处理与寻峰积分 | `processing/` | ✅ 已完成（SG 平滑 + find_peaks + 梯形积分） |
 | 4 | 结果组装与校验 | `assembly/` | ✅ 已完成（AnalysisResult + assemble_result） |
 | 5 | FastAPI 封装 | `api/` | 待做 |
@@ -37,7 +37,8 @@ detect-data-api/
 │   ├── readers/                  原始数据读取（第 1、2 阶段）
 │   │   ├── base.py               RawDataReader 抽象基类
 │   │   ├── registry.py           register_reader / resolve_reader 格式路由
-│   │   └── cdf_aia.py            （第 2 阶段）CdfAiaReader
+│   │   ├── cdf_aia.py            CdfAiaReader：ANDI/AIA NetCDF (.cdf) 读取器
+│   │   └── __init__.py           read_sample / read_sample_metadata 路由入口（导入即注册）
 │   ├── processing/               第 3 阶段：寻峰积分
 │   │   ├── config.py             PeakPickingConfig（平滑/阈值/间距/显著度/积分参数）
 │   │   └── peak_picking.py       pick_peaks：SignalData -> PeakTable
