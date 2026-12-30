@@ -11,6 +11,7 @@ from detect_api.models.common import SCHEMA_VERSION
 from detect_api.models.metadata import RunMetadata
 from detect_api.models.peaks import PeakTable
 from detect_api.models.scans import ScanTable
+from detect_api.models.signal import SignalData, SignalMetadata
 from detect_api.models.signals import SignalTable
 
 
@@ -72,4 +73,41 @@ class ParsedSample(DetectModel):
         return (
             self.signals.mass_values[start : start + count],
             self.signals.intensity_values[start : start + count],
+        )
+
+    def to_signal_data(self, name: str | None = None) -> SignalData:
+        """把指定色谱图（默认取第一张，即 TIC）转换为通用信号 SignalData，供寻峰积分使用。
+
+        - x_values = 色谱图保留时间（秒），y_values = 强度；
+        - sampling_rate_hz 由 x 轴中位步长推导（1 / median(dx)），无法推导时为 None；
+        - x_unit = "s"，y_unit = "a.u."（AIA 的 Arbitrary Intensity Units）；
+        - detector_type 取自 metadata.acquisition.detector_type（如 'Electron Multiplier'）。
+        """
+        if not self.chromatograms:
+            raise ValueError("ParsedSample 中没有色谱图，无法转换为 SignalData")
+        if name is None:
+            chrom = self.chromatograms[0]
+        else:
+            matches = [c for c in self.chromatograms if c.name == name]
+            if not matches:
+                available = [c.name for c in self.chromatograms]
+                raise ValueError(f"未找到名为 {name!r} 的色谱图（现有: {available}）")
+            chrom = matches[0]
+
+        rt = chrom.retention_time_s
+        sampling_rate_hz: float | None = None
+        if rt.size >= 2:
+            dx = float(np.median(np.diff(rt)))
+            if dx > 0:
+                sampling_rate_hz = 1.0 / dx
+
+        return SignalData(
+            metadata=SignalMetadata(
+                sampling_rate_hz=sampling_rate_hz,
+                x_unit="s",
+                y_unit="a.u.",
+                detector_type=self.metadata.acquisition.detector_type,
+            ),
+            x_values=rt,
+            y_values=chrom.intensity,
         )

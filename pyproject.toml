@@ -15,9 +15,9 @@ dependencies = [
 
 [project.optional-dependencies]
 # 第 5 阶段：API 服务
-api = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
-# 开发与测试
-dev = ["pytest>=8", "ruff", "mypy"]
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9"]
+# 开发与测试（httpx 供 FastAPI TestClient 使用）
+dev = ["pytest>=8", "httpx>=0.27", "ruff", "mypy"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

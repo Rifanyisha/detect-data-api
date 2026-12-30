@@ -8,7 +8,7 @@ GC-MS 检测数据解析 API。开发顺序：
 | 2 | ANDI/AIA CDF 读取器实现 | `readers/cdf_aia.py` | ✅ 已完成（CdfAiaReader，SN06/08/11 实测通过） |
 | 3 | 信号处理与寻峰积分 | `processing/` | ✅ 已完成（SG 平滑 + find_peaks + 梯形积分） |
 | 4 | 结果组装与校验 | `assembly/` | ✅ 已完成（AnalysisResult + assemble_result） |
-| 5 | FastAPI 封装 | `api/` | 待做 |
+| 5 | FastAPI 封装 | `api/` | ✅ 已完成（/api/v1/analyze 全链路） |
 
 ## 目录结构
 
@@ -45,7 +45,10 @@ detect-data-api/
 │   ├── assembly/                 第 4 阶段：结果组装与校验
 │   │   ├── result.py             AnalysisResult / SourceFileSummary / AlgorithmInfo / ResultSummary
 │   │   └── assemble.py           assemble_result / summarize_source_file
-│   ├── api/                      （第 5 阶段）FastAPI 路由、上传、任务、错误码
+│   ├── api/                      第 5 阶段：FastAPI 封装
+│   │   ├── app.py                create_app / app + 领域异常 -> HTTP 状态码映射
+│   │   ├── routes.py             GET /health、POST /api/v1/analyze（上传、大小限制、config 校验）
+│   │   └── service.py            analyze_file：解析 -> SignalData(TIC) -> 寻峰 -> 组装
 │   └── db/                       （后续）MySQL 持久化
 └── tests/
     ├── test_models.py            中间模型校验测试
@@ -116,6 +119,28 @@ result.model_dump_json()     # 可直接作为 FastAPI 响应
 
 `AnalysisResult` 字段：`schema_version`、`generated_at`、`source`（原始文件摘要：file_name / file_format / file_size_bytes / sha256 / acquired_at / sample_name / method_name）、`signal_name`、`algorithm`（name / version / parameters 快照）、`signal`（SignalData）、`peaks`（按 apex 升序、peak_id 连续 0..n-1）、`summary`（自动计算的 peak_count / total_area / max_height）。
 模型自动校验：peak_id 连续、apex 升序、峰积分区间不超出信号 x 轴范围。
+
+## API（第 5 阶段）
+
+```bash
+pip install -e ".[api]"
+uvicorn detect_api.api.app:app --host 0.0.0.0 --port 8000
+# Swagger 文档：http://127.0.0.1:8000/docs
+```
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/health` | 健康检查，返回 `{"status": "ok"}` |
+| POST | `/api/v1/analyze` | multipart 上传 `file`（必填）+ `config`（可选，寻峰参数 JSON 字符串）；返回 `AnalysisResult` JSON |
+
+```bash
+curl -F "file=@raw datas/MTBLS866/20150914-SN06.CDF" \
+     -F 'config={"min_height":100000,"min_prominence":200000,"min_distance_x":0.3}' \
+     http://127.0.0.1:8000/api/v1/analyze
+```
+
+- 上传文件只在临时目录中处理，请求结束即清理；大小上限默认 100 MB（环境变量 `DETECT_API_MAX_UPLOAD_BYTES` 可调）。
+- 错误响应统一为 `{"detail": ..., "error_code": ...}`：415 `unsupported_format`、422 `corrupted_file`、413 文件过大、404 `source_file_not_found`、422 config 校验失败（含 `errors` 列表）。
 
 ## 快速开始
 
