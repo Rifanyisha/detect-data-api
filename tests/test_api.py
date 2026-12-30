@@ -52,6 +52,22 @@ def test_openapi_docs_available():
     assert "AnalysisResult" in schema["components"]["schemas"]
 
 
+def test_root_serves_chinese_web_ui():
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/html")
+    text = resp.text
+    for marker in (
+        "GC-MS 检测数据解析",
+        "开始分析",
+        "导出峰表 CSV",
+        "下载峰图 PNG",
+        "下载完整 JSON",
+        "/api/v1/analyze?include_signal=true",
+    ):
+        assert marker in text
+
+
 # ---------------------------------------------------------------------------
 # 正常流程：迷你夹具（不依赖外部数据）
 # ---------------------------------------------------------------------------
@@ -110,6 +126,54 @@ def test_uploaded_filename_is_sanitized(tmp_path):
     resp = _post_mini(path, filename="../../evil.CDF")
     assert resp.status_code == 200, resp.text
     assert resp.json()["source"]["file_name"] == "evil.CDF"
+
+
+def test_include_signal_false_returns_lite_response(tmp_path):
+    path = write_aia_fixture(tmp_path / "mini.CDF")
+    full = _post_mini(path)  # 默认 include_signal=true，含完整数组
+    assert full.status_code == 200
+
+    lite = client.post(
+        "/api/v1/analyze?include_signal=false",
+        files={"file": ("mini.CDF", path.read_bytes(), "application/octet-stream")},
+        data={"config": MINI_CONFIG},
+    )
+    assert lite.status_code == 200, lite.text
+    body = lite.json()
+
+    # 顶层结构一致，只有 signal 中不再带 x_values / y_values 两个大数组
+    assert list(body) == list(full.json())
+    assert body["signal"] == {"metadata": full.json()["signal"]["metadata"]}
+    assert "x_values" not in body["signal"] and "y_values" not in body["signal"]
+    # 峰表、摘要、算法信息与完整响应完全相同
+    assert body["peaks"] == full.json()["peaks"]
+    assert body["summary"] == full.json()["summary"]
+    assert body["algorithm"] == full.json()["algorithm"]
+    assert body["source"] == full.json()["source"]
+    # 响应体变小（迷你夹具只有 3 个点，差距不大；真实数据的对比见下方 SN06 用例）
+    assert len(lite.content) < len(full.content)
+
+
+@pytest.mark.skipif(not RAW_SN06.is_file(), reason=f"真实数据不存在: {RAW_SN06}")
+def test_include_signal_false_real_sn06_shrinks_response():
+    content = RAW_SN06.read_bytes()
+    cfg = json.dumps({"min_height": 1e5, "min_prominence": 2e5, "min_distance_x": 0.3})
+    files = {"file": ("20150914-SN06.CDF", content, "application/octet-stream")}
+
+    full = client.post("/api/v1/analyze", files=files, data={"config": cfg})
+    lite = client.post("/api/v1/analyze?include_signal=false", files=files, data={"config": cfg})
+    assert full.status_code == 200, full.text[:300]
+    assert lite.status_code == 200, lite.text[:300]
+
+    fb, lb = full.json(), lite.json()
+    assert len(fb["signal"]["x_values"]) == len(fb["signal"]["y_values"]) == 5208
+    assert set(lb["signal"]) == {"metadata"}
+    assert lb["signal"]["metadata"] == fb["signal"]["metadata"]
+    assert lb["peaks"] == fb["peaks"]
+    assert lb["summary"] == fb["summary"]
+    # 完整响应约 108 KB（主要被 5208 点数组占据），精简响应不到 10 KB
+    assert len(full.content) > 100_000
+    assert len(lite.content) < 10_000
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>GC-MS 检测数据解析</title>
+<style>
+  :root {
+    --bg: #eef2f7;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --primary: #2563eb;
+    --primary-dark: #1d4ed8;
+    --ok: #0d9488;
+    --danger: #dc2626;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 16px 48px; }
+  header { text-align: center; margin-bottom: 22px; }
+  header h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: .5px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 22px rgba(15, 23, 42, .07);
+    padding: 22px 24px;
+    margin-bottom: 20px;
+  }
+  .card h2 { margin: 0 0 14px; font-size: 18px; }
+  .hidden { display: none !important; }
+
+  /* ---------- 上传区 ---------- */
+  .dropzone {
+    border: 2px dashed #94a3b8;
+    border-radius: 12px;
+    background: #f8fafc;
+    padding: 26px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+    outline: none;
+  }
+  .dropzone:hover, .dropzone:focus, .dropzone.drag {
+    border-color: var(--primary);
+    background: #eff6ff;
+  }
+  .dz-arrow { font-size: 26px; color: var(--primary); line-height: 1; }
+  .dz-text { margin-top: 6px; color: var(--muted); font-size: 14px; }
+  .dz-file { margin-top: 10px; font-weight: 700; color: var(--text); word-break: break-all; }
+  .dz-file.empty { color: #94a3b8; font-weight: 400; }
+
+  /* ---------- 参数 ---------- */
+  details.params { margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: #fcfdfe; }
+  details.params summary { cursor: pointer; font-weight: 700; font-size: 14px; color: #334155; user-select: none; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px 16px;
+    margin-top: 12px;
+  }
+  .field label { display: block; font-size: 13px; color: #334155; margin-bottom: 4px; }
+  .field label small { color: var(--muted); font-weight: 400; }
+  .field input[type=number], .field select {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 14px;
+    background: #fff;
+    color: var(--text);
+  }
+  .field input:focus, .field select:focus { outline: 2px solid #bfdbfe; border-color: var(--primary); }
+  .field.check { display: flex; align-items: flex-end; }
+  .field.check label { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; cursor: pointer; }
+
+  /* ---------- 按钮 / 状态 ---------- */
+  .actions { display: flex; align-items: center; gap: 14px; margin-top: 18px; flex-wrap: wrap; }
+  button {
+    font-family: inherit;
+    font-size: 15px;
+    padding: 9px 20px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: var(--text);
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover:not(:disabled) { background: #f1f5f9; border-color: #94a3b8; }
+  button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+  button.primary:hover:not(:disabled) { background: var(--primary-dark); border-color: var(--primary-dark); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .status { font-size: 14px; color: var(--muted); }
+  .status.error { color: var(--danger); font-weight: 700; }
+  .status.ok { color: var(--ok); font-weight: 700; }
+
+  /* ---------- 结果 ---------- */
+  .source-line { font-size: 13px; color: #475569; background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 14px; word-break: break-all; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fcfdfe; }
+  .tile-label { font-size: 13px; color: var(--muted); }
+  .tile-value { font-size: 24px; font-weight: 700; margin-top: 2px; word-break: break-all; }
+  .tile-value.small { font-size: 14.5px; margin-top: 8px; word-break: normal; overflow-wrap: anywhere; }
+
+  .chart-wrap { border: 1px solid var(--line); border-radius: 12px; padding: 8px; background: #fff; margin-bottom: 12px; overflow: hidden; }
+  #chart { display: block; }
+  .chart-tip { font-size: 12px; color: var(--muted); margin: 4px 4px 0; }
+  .chart-tip i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); margin-right: 4px; vertical-align: -1px; }
+
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+
+  .table-wrap { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  thead th {
+    position: sticky; top: 0;
+    background: #f1f5f9;
+    color: #334155;
+    text-align: right;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  thead th:first-child { text-align: center; }
+  tbody td { padding: 6px 12px; border-bottom: 1px solid #f1f5f9; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  tbody td:first-child { text-align: center; color: var(--muted); }
+  tbody tr:hover { background: #f8fafc; }
+  tbody td.empty-row { text-align: center; color: var(--muted); padding: 18px; }
+
+  footer { text-align: center; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>GC-MS 检测数据解析</h1>
+    <p>上传气相色谱-质谱原始数据文件（.CDF），自动完成 解析 → 寻峰积分 → 峰表与峰图</p>
+  </header>
+
+  <!-- ============ 上传与分析 ============ -->
+  <section class="card">
+    <h2>1. 选择数据文件</h2>
+
+    <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="选择或拖入 .CDF 文件">
+      <input type="file" id="file-input" accept=".cdf,.CDF" hidden>
+      <div class="dz-arrow">⬆</div>
+      <div class="dz-text">点击此处选择文件，或将 <b>.CDF</b> 文件拖到这里</div>
+      <div id="file-name" class="dz-file empty">尚未选择文件</div>
+    </div>
+
+    <details class="params">
+      <summary>寻峰参数（已有默认值，一般无需修改）</summary>
+      <div class="grid">
+        <div class="field">
+          <label for="p-sgwin">平滑窗口 <small>（点数，奇数）</small></label>
+          <input type="number" id="p-sgwin" value="11" min="3" step="2">
+        </div>
+        <div class="field">
+          <label for="p-poly">多项式阶数 <small>（小于窗口）</small></label>
+          <input type="number" id="p-poly" value="3" min="0" step="1">
+        </div>
+        <div class="field">
+          <label for="p-height">峰高阈值 <small>（不填 = 不限制）</small></label>
+          <input type="number" id="p-height" placeholder="例如 100000" step="any">
+        </div>
+        <div class="field">
+          <label for="p-prom">显著度阈值 <small>（不填 = 不限制）</small></label>
+          <input type="number" id="p-prom" placeholder="例如 200000" step="any">
+        </div>
+        <div class="field">
+          <label for="p-dist">最小峰间距 <small>（秒，不填 = 不限制）</small></label>
+          <input type="number" id="p-dist" placeholder="例如 0.3" step="any" min="0">
+        </div>
+        <div class="field">
+          <label for="p-sig">积分所用信号</label>
+          <select id="p-sig">
+            <option value="smoothed" selected>平滑后曲线（推荐）</option>
+            <option value="raw">原始信号</option>
+          </select>
+        </div>
+        <div class="field check">
+          <label><input type="checkbox" id="p-clip" checked> 基线以下部分截为 0</label>
+        </div>
+      </div>
+    </details>
+
+    <div class="actions">
+      <button id="analyze-btn" class="primary" disabled>开始分析</button>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+
+  <!-- ============ 结果 ============ -->
+  <section class="card hidden" id="result-card">
+    <h2>2. 分析结果</h2>
+    <div class="source-line" id="source-line"></div>
+
+    <div class="tiles">
+      <div class="tile"><div class="tile-label">检出峰数</div><div class="tile-value" id="t-peaks">–</div></div>
+      <div class="tile"><div class="tile-label">总峰面积</div><div class="tile-value" id="t-area">–</div></div>
+      <div class="tile"><div class="tile-label">最高峰高</div><div class="tile-value" id="t-height">–</div></div>
+      <div class="tile"><div class="tile-label">算法</div><div class="tile-value small" id="t-algo">–</div></div>
+    </div>
+
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+      <div class="chart-tip"><i></i>红色阴影与圆点为检出峰（峰数 ≤ 30 时在峰顶标注序号，序号对应下方峰表）</div>
+    </div>
+
+    <div class="toolbar">
+      <button id="btn-csv">导出峰表 CSV</button>
+      <button id="btn-png">下载峰图 PNG</button>
+      <button id="btn-json">下载完整 JSON</button>
+    </div>
+
+    <div class="table-wrap">
+      <table id="peak-table">
+        <thead>
+          <tr>
+            <th>序号</th>
+            <th>起点 (s)</th>
+            <th>峰顶 (s)</th>
+            <th>保留时间 (min)</th>
+            <th>终点 (s)</th>
+            <th>峰高</th>
+            <th>积分面积</th>
+          </tr>
+        </thead>
+        <tbody id="peak-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>峰面积单位 = 强度 × 秒；保留时间同时给出秒与分钟；结果仅供分析参考。</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------------- DOM 快捷方式 ----------------
+  const $ = (id) => document.getElementById(id);
+  const dropzone = $("dropzone");
+  const fileInput = $("file-input");
+  const fileNameEl = $("file-name");
+  const analyzeBtn = $("analyze-btn");
+  const statusEl = $("status");
+  const resultCard = $("result-card");
+
+  // ---------------- 状态 ----------------
+  let currentFile = null;
+  let lastResult = null;
+
+  // ---------------- 工具函数 ----------------
+  function setStatus(text, kind) {
+    statusEl.textContent = text || "";
+    statusEl.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function baseName() {
+    const name = (lastResult && lastResult.source && lastResult.source.file_name) || "result";
+    return name.replace(/\.[^.]+$/, "");
+  }
+
+  // 大数用科学计数法，便于阅读
+  function fmtBig(v) {
+    if (v === null || v === undefined) return "–";
+    const n = Number(v);
+    if (!isFinite(n)) return String(v);
+    const a = Math.abs(n);
+    if (a >= 1e5 || (a > 0 && a < 1e-2)) return n.toExponential(3);
+    return n.toFixed(1);
+  }
+
+  function fmtSec(v) {
+    const n = Number(v);
+    return isFinite(n) ? n.toFixed(3) : "–";
+  }
+
+  // ISO 时间（如 2015-09-14T15:16:00+02:00）-> "2015-09-14 15:16（UTC+02:00）"
+  function fmtTime(iso) {
+    if (!iso) return "—";
+    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$/.exec(iso);
+    if (!m) return iso;
+    const tz = m[3] ? "（UTC" + (m[3] === "Z" ? "+00:00" : m[3]) + "）" : "";
+    return m[1] + " " + m[2] + tz;
+  }
+
+  function fmtSize(bytes) {
+    if (bytes === null || bytes === undefined) return "—";
+    return (bytes / 1048576).toFixed(2) + " MB";
+  }
+
+  function formatError(data, status) {
+    if (data && typeof data.detail === "string") return data.detail;
+    if (data && data.detail && typeof data.detail === "object") {
+      if (data.detail.message) {
+        const errs = Array.isArray(data.detail.errors)
+          ? "：" + data.detail.errors.map((e) => (e.loc || []).join(".") + " " + e.msg).join("；")
+          : "";
+        return data.detail.message + errs;
+      }
+      if (Array.isArray(data.detail)) {
+        return data.detail.map((e) => (e.loc || []).join(".") + " " + e.msg).join("；");
+      }
+    }
+    return "服务器返回错误（HTTP " + status + "）";
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ---------------- 文件选择 / 拖拽 ----------------
+  function setFile(file) {
+    if (!file) return;
+    currentFile = file;
+    fileNameEl.textContent = "已选择：" + file.name + "（" + fmtSize(file.size) + "）";
+    fileNameEl.classList.remove("empty");
+    analyzeBtn.disabled = false;
+    setStatus("", "");
+  }
+
+  dropzone.addEventListener("click", () => fileInput.click());
+  dropzone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+  });
+  fileInput.addEventListener("change", () => setFile(fileInput.files[0]));
+
+  ["dragenter", "dragover"].forEach((evt) =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add("drag"); })
+  );
+  ["dragleave", "drop"].forEach((evt) =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove("drag"); })
+  );
+  dropzone.addEventListener("drop", (e) => {
+    const files = e.dataTransfer && e.dataTransfer.files;
+    if (files && files.length > 0) setFile(files[0]);
+  });
+
+  // ---------------- 收集参数 -> config JSON ----------------
+  function numOrNull(id) {
+    const raw = $(id).value.trim();
+    if (raw === "") return null;
+    const n = Number(raw);
+    return isFinite(n) ? n : NaN;
+  }
+
+  function collectConfig() {
+    const cfg = {
+      sg_window_length: numOrNull("p-sgwin"),
+      sg_polyorder: numOrNull("p-poly"),
+      integration_signal: $("p-sig").value,
+      clip_below_baseline: $("p-clip").checked,
+    };
+    if (cfg.sg_window_length === null || cfg.sg_polyorder === null ||
+        isNaN(cfg.sg_window_length) || isNaN(cfg.sg_polyorder)) {
+      throw new Error("平滑窗口与多项式阶数必须填写数字");
+    }
+    const optional = [["p-height", "min_height"], ["p-prom", "min_prominence"], ["p-dist", "min_distance_x"]];
+    for (const [id, key] of optional) {
+      const v = numOrNull(id);
+      if (v === null) continue;
+      if (isNaN(v)) throw new Error("阈值 / 间距必须是数字（留空表示不限制）");
+      cfg[key] = v;
+    }
+    return cfg;
+  }
+
+  // ---------------- 开始分析 ----------------
+  analyzeBtn.addEventListener("click", analyze);
+
+  async function analyze() {
+    if (!currentFile) return;
+    let cfg;
+    try {
+      cfg = collectConfig();
+    } catch (err) {
+      setStatus(err.message, "error");
+      return;
+    }
+
+    analyzeBtn.disabled = true;
+    setStatus("正在分析，请稍候…", "");
+    const t0 = performance.now();
+
+    const form = new FormData();
+    form.append("file", currentFile, currentFile.name);
+    form.append("config", JSON.stringify(cfg));
+
+    try {
+      // include_signal=true：网页画峰图需要完整 TIC 信号数组，
+      // 只要峰表/摘要的调用方可使用 include_signal=false 获得精简响应
+      const resp = await fetch("/api/v1/analyze?include_signal=true", { method: "POST", body: form });
+      let data = {};
+      try { data = await resp.json(); } catch (_) { /* 非 JSON 响应 */ }
+      if (!resp.ok) {
+        setStatus("分析失败：" + formatError(data, resp.status), "error");
+        return;
+      }
+      lastResult = data;
+      renderResult(data);
+      const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+      setStatus("分析完成，用时 " + elapsed + " 秒", "ok");
+    } catch (err) {
+      // 浏览器层面的网络失败（服务未启动、页面用 file:// 打开、跨源等）
+      setStatus(
+        "无法连接分析服务：请确认服务终端仍在运行，并通过 http://服务器地址:8000/ 打开本页面（不要直接双击 HTML 文件）。",
+        "error"
+      );
+    } finally {
+      analyzeBtn.disabled = false;
+    }
+  }
+
+  // 页面加载时探测一次服务是否可达（例如误把 index.html 直接双击打开时会提示）
+  fetch("/health").then((r) => { if (!r.ok) throw new Error(); }).catch(() => {
+    setStatus(
+      "未检测到分析服务：请通过 http://服务器地址:8000/ 打开本页面，并确认 uvicorn 服务已启动。",
+      "error"
+    );
+  });
+
+  // ---------------- 渲染结果 ----------------
+  function renderResult(data) {
+    const src = data.source || {};
+    const sig = data.signal || {};
+    const meta = sig.metadata || {};
+    const peaks = data.peaks || [];
+
+    // 文件信息行
+    const parts = [
+      "文件：" + (src.file_name || "—"),
+      "采集时间：" + fmtTime(src.acquired_at),
+      "方法：" + (src.method_name || "—"),
+      "大小：" + fmtSize(src.file_size_bytes),
+      "SHA-256：" + (src.sha256 ? src.sha256.slice(0, 16) + "…" : "—"),
+      "信号点数：" + ((sig.x_values || []).length || "—"),
+      "采样率：" + (meta.sampling_rate_hz ? Number(meta.sampling_rate_hz).toFixed(2) + " Hz" : "—"),
+      "检测器：" + (meta.detector_type || "—"),
+    ];
+    $("source-line").textContent = parts.join("　｜　");
+
+    // 摘要卡片
+    const summary = data.summary || {};
+    $("t-peaks").textContent = summary.peak_count != null ? summary.peak_count : "–";
+    $("t-area").textContent = fmtBig(summary.total_area);
+    $("t-height").textContent = summary.max_height == null ? "—" : fmtBig(summary.max_height);
+    const algo = data.algorithm || {};
+    $("t-algo").textContent = (algo.name || "—") + (algo.version ? " · v" + algo.version : "");
+
+    // 峰表
+    const tbody = $("peak-tbody");
+    tbody.innerHTML = "";
+    if (peaks.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 7;
+      td.className = "empty-row";
+      td.textContent = "当前参数下未检出峰，可尝试降低峰高阈值 / 显著度阈值";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    } else {
+      for (const p of peaks) {
+        const tr = document.createElement("tr");
+        const cells = [
+          p.peak_id + 1,
+          fmtSec(p.start),
+          fmtSec(p.apex),
+          (Number(p.apex) / 60).toFixed(3),
+          fmtSec(p.end),
+          fmtBig(p.height),
+          fmtBig(p.area),
+        ];
+        for (const c of cells) {
+          const td = document.createElement("td");
+          td.textContent = c;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+    }
+
+    resultCard.classList.remove("hidden");
+    drawChart(data);
+  }
+
+  // ---------------- 峰图绘制（Canvas） ----------------
+  function nearestIndex(xs, v) {
+    let lo = 0, hi = xs.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (xs[mid] < v) lo = mid + 1; else hi = mid;
+    }
+    if (lo > 0 && Math.abs(xs[lo - 1] - v) < Math.abs(xs[lo] - v)) return lo - 1;
+    return lo;
+  }
+
+  function drawChart(data) {
+    const canvas = $("chart");
+    const xs = (data.signal && data.signal.x_values) || [];
+    const ys = (data.signal && data.signal.y_values) || [];
+    const peaks = data.peaks || [];
+    if (xs.length === 0 || ys.length === 0) return;
+
+    const cssW = Math.max(320, canvas.parentElement.clientWidth - 16);
+    const cssH = 360;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    canvas.style.width = cssW + "px";
+    canvas.style.height = cssH + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const padL = 76, padR = 18, padT = 30, padB = 44;
+    const W = cssW - padL - padR;
+    const H = cssH - padT - padB;
+    const xMin = Number(xs[0]);
+    const xMax = Number(xs[xs.length - 1]);
+    let yMaxData = 0;
+    for (let i = 0; i < ys.length; i++) if (ys[i] > yMaxData) yMaxData = ys[i];
+    const yMax = yMaxData > 0 ? yMaxData * 1.08 : 1;
+
+    const X = (v) => padL + ((v - xMin) / (xMax - xMin || 1)) * W;
+    const Y = (v) => padT + H - (v / yMax) * H;
+
+    // 标题
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 14px 'Microsoft YaHei', sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText("TIC 总离子流色谱图", padL, 18);
+
+    // 网格与 Y 轴刻度
+    ctx.font = "12px 'Segoe UI', sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    const nY = 4;
+    for (let k = 0; k <= nY; k++) {
+      const val = (yMax * k) / nY;
+      const y = Y(val);
+      ctx.strokeStyle = k === 0 ? "#94a3b8" : "#eef2f7";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + W, y); ctx.stroke();
+      ctx.fillStyle = "#64748b";
+      const label = val === 0 ? "0" : val.toExponential(1);
+      ctx.fillText(label, padL - 8, y);
+    }
+
+    // X 轴刻度（分钟）
+    const nX = 5;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let k = 0; k <= nX; k++) {
+      const xv = xMin + ((xMax - xMin) * k) / nX;
+      const x = X(xv);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.beginPath(); ctx.moveTo(x, padT + H); ctx.lineTo(x, padT + H + 5); ctx.stroke();
+      ctx.fillStyle = "#64748b";
+      ctx.fillText((xv / 60).toFixed(1), x, padT + H + 8);
+    }
+    ctx.fillStyle = "#64748b";
+    ctx.fillText("保留时间 (min)", padL + W / 2, padT + H + 24);
+
+    // 峰区域填充（在曲线下面先画）
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, W, H); ctx.clip();
+
+    for (const p of peaks) {
+      const i0 = nearestIndex(xs, Number(p.start));
+      const i1 = nearestIndex(xs, Number(p.end));
+      if (i1 <= i0) continue;
+      ctx.beginPath();
+      ctx.moveTo(X(Number(xs[i0])), Y(Number(ys[i0])));
+      const step = Math.max(1, Math.floor((i1 - i0) / 400));
+      for (let i = i0 + 1; i <= i1; i += step) ctx.lineTo(X(Number(xs[i])), Y(Number(ys[i])));
+      ctx.lineTo(X(Number(xs[i1])), Y(Number(ys[i1])));
+      ctx.closePath();
+      ctx.fillStyle = "rgba(239, 68, 68, 0.16)";
+      ctx.fill();
+    }
+
+    // TIC 曲线
+    ctx.beginPath();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "#1d4ed8";
+    const stride = Math.max(1, Math.floor(xs.length / 6000));
+    for (let i = 0; i < xs.length; i += stride) {
+      const px = X(Number(xs[i]));
+      const py = Y(Number(ys[i]));
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // 峰顶圆点
+    ctx.fillStyle = "#dc2626";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1;
+    const dotR = peaks.length > 120 ? 2 : 3;
+    for (const p of peaks) {
+      const ia = nearestIndex(xs, Number(p.apex));
+      ctx.beginPath();
+      ctx.arc(X(Number(xs[ia])), Y(Number(ys[ia])), dotR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 峰序号（峰不多时才标注，避免拥挤）
+    if (peaks.length <= 30) {
+      ctx.fillStyle = "#b91c1c";
+      ctx.font = "11px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      for (const p of peaks) {
+        const ia = nearestIndex(xs, Number(p.apex));
+        ctx.fillText(String(p.peak_id + 1), X(Number(xs[ia])), Y(Number(ys[ia])) - 5);
+      }
+    }
+  }
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    if (!lastResult) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => drawChart(lastResult), 120);
+  });
+
+  // ---------------- 导出 ----------------
+  $("btn-csv").addEventListener("click", () => {
+    if (!lastResult) return;
+    const rows = [["序号", "起点(s)", "峰顶(s)", "保留时间(min)", "终点(s)", "峰高", "积分面积"]];
+    for (const p of lastResult.peaks || []) {
+      rows.push([
+        p.peak_id + 1,
+        Number(p.start).toFixed(3),
+        Number(p.apex).toFixed(3),
+        (Number(p.apex) / 60).toFixed(4),
+        Number(p.end).toFixed(3),
+        Number(p.height).toFixed(2),
+        Number(p.area).toFixed(2),
+      ]);
+    }
+    const csv = "\uFEFF" + rows
+      .map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(","))
+      .join("\r\n");
+    downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), baseName() + "_peaks.csv");
+  });
+
+  $("btn-png").addEventListener("click", () => {
+    const canvas = $("chart");
+    if (!lastResult) return;
+    canvas.toBlob((blob) => {
+      if (blob) downloadBlob(blob, baseName() + "_tic.png");
+    }, "image/png");
+  });
+
+  $("btn-json").addEventListener("click", () => {
+    if (!lastResult) return;
+    const text = JSON.stringify(lastResult, null, 2);
+    downloadBlob(new Blob([text], { type: "application/json;charset=utf-8" }), baseName() + "_analysis.json");
+  });
+})();
+</script>
+</body>
+</html>

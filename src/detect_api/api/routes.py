@@ -11,7 +11,8 @@ import os
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
 from detect_api.api.service import analyze_file
@@ -24,6 +25,16 @@ router = APIRouter()
 # 上传大小上限（字节），可用环境变量 DETECT_API_MAX_UPLOAD_BYTES 覆盖，默认 100 MB
 MAX_UPLOAD_BYTES = int(os.environ.get("DETECT_API_MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
 _CHUNK_SIZE = 1 << 20  # 1 MiB
+
+# 中文网页界面（单页 HTML，内联 CSS/JS）
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
+_INDEX_HTML = _STATIC_DIR / "index.html"
+
+
+@router.get("/", include_in_schema=False)
+def web_ui() -> FileResponse:
+    """中文网页界面：上传 .CDF -> 查看峰表 / TIC 峰图 -> 导出 CSV / 下载 JSON。"""
+    return FileResponse(_INDEX_HTML, media_type="text/html; charset=utf-8")
 
 
 @router.get("/health", summary="健康检查")
@@ -40,6 +51,8 @@ def health() -> dict[str, str]:
         "接收 multipart/form-data 上传的 GC-MS 原始数据文件（当前支持 ANDI/AIA .cdf），依次执行："
         "原始数据读取 -> 构造 SignalData(TIC) -> Savitzky-Golay 平滑与寻峰积分 -> 结果组装，"
         "返回 AnalysisResult JSON（原始文件摘要、算法名称/版本/参数快照、峰列表、统计摘要）。"
+        "查询参数 include_signal=false 时省略 signal 中的 x_values / y_values 数组（只留元数据），"
+        "响应体从约 108 KB 降到约 4 KB。"
     ),
     responses={
         413: {"description": "上传文件超过大小上限"},
@@ -57,7 +70,14 @@ def analyze(
             '"min_prominence": 200000, "min_distance_x": 0.3}；不传则使用默认参数'
         ),
     ),
-) -> AnalysisResult:
+    include_signal: bool = Query(
+        True,
+        description=(
+            "是否返回完整信号数组（signal.x_values / signal.y_values）。"
+            "false 时 signal 只保留 metadata（采样率/单位/检测器类型），适合只要峰表与摘要的调用方"
+        ),
+    ),
+) -> AnalysisResult | JSONResponse:
     """上传 -> 解析 -> 寻峰 -> 组装，返回结构化分析结果。"""
     cfg = _parse_config(config)
 
@@ -71,7 +91,7 @@ def analyze(
         dest = Path(tmp_dir) / filename
         _save_upload(file, dest)
         try:
-            return analyze_file(dest, cfg)
+            result = analyze_file(dest, cfg)
         except DetectApiError:
             # SourceFileNotFoundError / UnsupportedFormatError / CorruptedFileError
             # 由 app.py 中注册的全局异常处理器统一映射为 HTTP 状态码
@@ -79,6 +99,12 @@ def analyze(
         except ValueError as exc:
             # 数据/参数层面的分析失败（如信号点数不足以做 SG 平滑）
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if include_signal:
+        return result
+    # 精简响应：结构与完整响应一致，仅去掉 signal 的 x_values / y_values 两个大数组
+    lite = result.model_dump(mode="json", exclude={"signal": {"x_values", "y_values"}})
+    return JSONResponse(content=lite)
 
 
 def _parse_config(config: str | None) -> PeakPickingConfig:

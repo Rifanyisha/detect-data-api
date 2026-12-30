@@ -47,8 +47,9 @@ detect-data-api/
 │   │   └── assemble.py           assemble_result / summarize_source_file
 │   ├── api/                      第 5 阶段：FastAPI 封装
 │   │   ├── app.py                create_app / app + 领域异常 -> HTTP 状态码映射
-│   │   ├── routes.py             GET /health、POST /api/v1/analyze（上传、大小限制、config 校验）
-│   │   └── service.py            analyze_file：解析 -> SignalData(TIC) -> 寻峰 -> 组装
+│   │   ├── routes.py             GET /（中文网页）、GET /health、POST /api/v1/analyze（上传、大小限制、config 校验、include_signal）
+│   │   ├── service.py            analyze_file：解析 -> SignalData(TIC) -> 寻峰 -> 组装
+│   │   └── static/index.html     中文单页界面：上传、峰图（Canvas）、峰表、CSV/PNG/JSON 导出
 │   └── db/                       （后续）MySQL 持久化
 └── tests/
     ├── test_models.py            中间模型校验测试
@@ -130,15 +131,21 @@ uvicorn detect_api.api.app:app --host 0.0.0.0 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
+| GET | `/` | 中文网页界面（单页 HTML，面向实验员）：上传 .CDF → 峰表 / TIC 峰图 / 导出 CSV / 下载 PNG / 下载 JSON |
 | GET | `/health` | 健康检查，返回 `{"status": "ok"}` |
-| POST | `/api/v1/analyze` | multipart 上传 `file`（必填）+ `config`（可选，寻峰参数 JSON 字符串）；返回 `AnalysisResult` JSON |
+| POST | `/api/v1/analyze` | multipart 上传 `file`（必填）+ `config`（可选，寻峰参数 JSON 字符串）；查询参数 `include_signal`（默认 true）控制是否返回完整信号数组；返回 `AnalysisResult` JSON |
 
 ```bash
 curl -F "file=@raw datas/MTBLS866/20150914-SN06.CDF" \
      -F 'config={"min_height":100000,"min_prominence":200000,"min_distance_x":0.3}' \
      http://127.0.0.1:8000/api/v1/analyze
+
+# 只要峰表与摘要：include_signal=false，signal 只保留 metadata（响应约 4 KB，完整约 108 KB）
+curl -F "file=@raw datas/MTBLS866/20150914-SN06.CDF" \
+     "http://127.0.0.1:8000/api/v1/analyze?include_signal=false"
 ```
 
+- 中文网页界面（`GET /`）：实验员打开浏览器即可用，无需编程知识——选择或拖入 `.CDF` 文件 → 参数表单（中文标签，全部有默认值，一般不用改）→ 点“开始分析” → 显示检出峰数、总峰面积、最高峰高、TIC 色谱图（红色阴影/圆点标出检出峰）、峰表（含秒与分钟两种保留时间）→ 一键“导出峰表 CSV（Excel 可直接打开）”“下载峰图 PNG”“下载完整 JSON”。
 - 上传文件只在临时目录中处理，请求结束即清理；大小上限默认 100 MB（环境变量 `DETECT_API_MAX_UPLOAD_BYTES` 可调）。
 - 错误响应统一为 `{"detail": ..., "error_code": ...}`：415 `unsupported_format`、422 `corrupted_file`、413 文件过大、404 `source_file_not_found`、422 config 校验失败（含 `errors` 列表）。
 
